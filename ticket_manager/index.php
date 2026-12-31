@@ -2,6 +2,33 @@
 require_once 'cek_ticket_manager.php';
 include '../koneksi.php';
 
+// Data Chart.js operasional langsung dari query SELECT JOIN (kompatibel tanpa VIEW di Byethost)
+$tmLabels = [];
+$tmSold = [];
+$tmQuota = [];
+$tmTx = [];
+$vr = mysqli_query($conn, "
+    SELECT
+        e.nama_event,
+        COUNT(CASE WHEN pb.status = 'Berhasil' THEN 1 END) AS jml_transaksi,
+        COALESCE(SUM(CASE WHEN pb.status = 'Berhasil' THEN p.jumlah ELSE 0 END), 0) AS tiket_terjual,
+        COALESCE((SELECT SUM(tk.kuota) FROM tiket tk WHERE tk.id_event = e.id_event), 0) AS sisa_kuota
+    FROM `event` e
+    LEFT JOIN tiket t ON e.id_event = t.id_event
+    LEFT JOIN pemesanan p ON t.id_tiket = p.id_tiket
+    LEFT JOIN pembayaran pb ON p.id_pemesanan = pb.id_pemesanan
+    GROUP BY e.id_event, e.nama_event, e.tanggal_event
+    ORDER BY e.tanggal_event ASC
+");
+if ($vr) {
+    while ($row = mysqli_fetch_assoc($vr)) {
+        $tmLabels[] = $row['nama_event'];
+        $tmSold[] = (int)$row['tiket_terjual'];
+        $tmQuota[] = (int)$row['sisa_kuota'];
+        $tmTx[] = (int)$row['jml_transaksi'];
+    }
+}
+
 function h($value): string {
     return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 }
@@ -329,6 +356,8 @@ th {
             <a href="index.php" class="active">Dashboard Operasional</a>
             <a href="../event/index.php">Kelola Event</a>
             <a href="../tiket/index.php">Kelola Tiket & Kuota</a>
+            <a href="../admin/live_edit.php">Live Editing Tabel</a>
+            <a href="../admin/master_detail.php">Master-Detail Event</a>
             <a href="../pemesanan/riwayat.php">Data Pemesanan</a>
             <a href="../index.php">Lihat Beranda Web</a>
             <?php if (is_admin()): ?>
@@ -375,6 +404,25 @@ th {
             <div class="card">
                 <p>Total Tiket Dipesan</p>
                 <h2><?= $total_tiket_dipesan ?></h2>
+            </div>
+        </div>
+
+        <div class="section-head">
+            <h2>Statistik Operasional &amp; Export Event</h2>
+            <div>
+                <a href="../export/export.php?type=event&amp;format=csv" class="btn btn-small btn-outline">Export Event CSV</a>
+                <a href="../export/export.php?type=event&amp;format=pdf" target="_blank" class="btn btn-small btn-outline">Export Event PDF</a>
+            </div>
+        </div>
+
+        <div class="cards" style="grid-template-columns:repeat(2,1fr);margin-bottom:28px;">
+            <div class="card">
+                <p>Tiket Terjual vs Sisa Kuota per Event</p>
+                <canvas id="tmChartQuota" height="150"></canvas>
+            </div>
+            <div class="card">
+                <p>Jumlah Transaksi Berhasil per Event</p>
+                <canvas id="tmChartTx" height="150"></canvas>
             </div>
         </div>
 
@@ -476,6 +524,38 @@ th {
     </div>
 </main>
 
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+(() => {
+    if (typeof Chart === 'undefined') return;
+    const labels = <?= json_encode($tmLabels, JSON_UNESCAPED_UNICODE) ?>;
+    Chart.defaults.color = '#AAB2CC';
+    Chart.defaults.borderColor = 'rgba(52, 59, 92, 0.5)';
+
+    new Chart(document.getElementById('tmChartQuota'), {
+        type: 'bar',
+        data: {
+            labels,
+            datasets: [
+                { label: 'Terjual', data: <?= json_encode($tmSold) ?>, backgroundColor: '#A78BFA', borderRadius: 6 },
+                { label: 'Sisa Kuota', data: <?= json_encode($tmQuota) ?>, backgroundColor: '#70E6BD', borderRadius: 6 }
+            ]
+        },
+        options: { responsive: true, scales: { y: { beginAtZero: true } } }
+    });
+
+    new Chart(document.getElementById('tmChartTx'), {
+        type: 'line',
+        data: {
+            labels,
+            datasets: [
+                { label: 'Transaksi Berhasil', data: <?= json_encode($tmTx) ?>, borderColor: '#648CFF', backgroundColor: 'rgba(100,140,255,0.2)', fill: true, tension: 0.3 }
+            ]
+        },
+        options: { responsive: true, scales: { y: { beginAtZero: true } } }
+    });
+})();
+</script>
 <script src="../assets/js/page-transition.js" defer></script>
 <script src="../assets/js/lily-bg.js" defer></script>
 </body>

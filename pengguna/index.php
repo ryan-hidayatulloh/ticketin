@@ -169,6 +169,7 @@ td {
 
             <form action="hapus.php" method="POST"
                   onsubmit="return confirm('Yakin ingin menghapus pengguna ini?')">
+    <?= csrf_field() ?>
 
                 <input type="hidden" name="id"
                        value="<?= (int)$row['id_pengguna'] ?>">

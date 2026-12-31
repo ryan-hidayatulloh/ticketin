@@ -2,6 +2,8 @@
 <?php
 session_start();
 include 'koneksi.php';
+require_once 'includes/security.php';
+auto_login_remember($conn);
 
 // Mengambil seluruh event dan jenis tiketnya
 $sql = "SELECT
@@ -1579,6 +1581,7 @@ resize();
 (document.fonts&&document.fonts.load?document.fonts.load('700 8px "JetBrains Mono"').catch(()=>{}):Promise.resolve()).then(()=>{buildBg();requestAnimationFrame(frame)});
 })();
 </script>
+<?php include __DIR__ . '/media/player.php'; ?>
 <script src="assets/js/page-transition.js" defer></script>
 </body>
 </html>

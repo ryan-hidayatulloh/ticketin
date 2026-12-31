@@ -2,6 +2,7 @@
 <?php
 session_start();
 include '../koneksi.php';
+require_once '../includes/security.php';
 
 if (!isset($_SESSION['id_pengguna'])) {
     header("Location: ../login.php");
@@ -12,6 +13,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header("Location: ../index.php");
     exit;
 }
+
+require_csrf_form();
 
 $id_pemesanan = (int) ($_POST['id_pemesanan'] ?? 0);
 $kode_booking = $_POST['kode_booking'] ?? '';
@@ -114,7 +117,10 @@ if ($_SESSION['role'] === 'admin') {
 
     mysqli_stmt_close($stmt);
 
+require_once '../includes/audit.php';
     mysqli_commit($conn);
+
+    catat_log_akses($conn, (int)$_SESSION['id_pengguna'], 'BAYAR_TIKET', 'Kode: ' . $kode_booking . ' (' . $metode . ')');
 
     header("Location: index.php?kode=" . urlencode($kode_booking));
     exit;

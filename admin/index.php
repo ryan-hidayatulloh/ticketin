@@ -3,6 +3,46 @@
 require_once 'cek_admin.php';
 include '../koneksi.php';
 
+// Data Chart.js langsung dari query SELECT JOIN (kompatibel tanpa VIEW di Byethost)
+$chartEventLabels = [];
+$chartPendapatan = [];
+$chartTransaksi = [];
+$chartTerjual = [];
+$chartKuota = [];
+$payQris = 0;
+$payEwallet = 0;
+$payTransfer = 0;
+
+$vr = mysqli_query($conn, "
+    SELECT
+        e.nama_event,
+        COUNT(CASE WHEN pb.status = 'Berhasil' THEN 1 END) AS jml_transaksi,
+        COALESCE(SUM(CASE WHEN pb.status = 'Berhasil' THEN p.jumlah ELSE 0 END), 0) AS tiket_terjual,
+        COALESCE(SUM(CASE WHEN pb.status = 'Berhasil' THEN p.total_bayar ELSE 0 END), 0) AS pendapatan,
+        COALESCE(SUM(CASE WHEN pb.status = 'Berhasil' AND pb.metode = 'QRIS' THEN p.total_bayar ELSE 0 END), 0) AS qris,
+        COALESCE(SUM(CASE WHEN pb.status = 'Berhasil' AND pb.metode = 'E-Wallet' THEN p.total_bayar ELSE 0 END), 0) AS ewallet,
+        COALESCE(SUM(CASE WHEN pb.status = 'Berhasil' AND pb.metode = 'Transfer Bank' THEN p.total_bayar ELSE 0 END), 0) AS transfer,
+        COALESCE((SELECT SUM(tk.kuota) FROM tiket tk WHERE tk.id_event = e.id_event), 0) AS sisa_kuota
+    FROM `event` e
+    LEFT JOIN tiket t ON e.id_event = t.id_event
+    LEFT JOIN pemesanan p ON t.id_tiket = p.id_tiket
+    LEFT JOIN pembayaran pb ON p.id_pemesanan = pb.id_pemesanan
+    GROUP BY e.id_event, e.nama_event, e.tanggal_event
+    ORDER BY e.tanggal_event ASC
+");
+if ($vr) {
+    while ($row = mysqli_fetch_assoc($vr)) {
+        $chartEventLabels[] = $row['nama_event'];
+        $chartPendapatan[] = (float)$row['pendapatan'];
+        $chartTransaksi[] = (int)$row['jml_transaksi'];
+        $chartTerjual[] = (int)$row['tiket_terjual'];
+        $chartKuota[] = (int)$row['sisa_kuota'];
+        $payQris += (float)$row['qris'];
+        $payEwallet += (float)$row['ewallet'];
+        $payTransfer += (float)$row['transfer'];
+    }
+}
+
 // Menghitung jumlah event
 $total_event = mysqli_fetch_assoc(
     mysqli_query($conn, "SELECT COUNT(*) AS total FROM `event`")
@@ -303,8 +343,50 @@ th {
                 <p>Lihat seluruh pemesanan dan pembayaran.</p>
             </a>
 
+            <a href="../media/upload.php">
+                <b>Media Event (BLOB)</b>
+                <p>Upload video MP4 &amp; audio MP3 event.</p>
+            </a>
+
+            <a href="live_edit.php">
+                <b>Live Editing Tabel</b>
+                <p>Edit Event &amp; Tiket langsung tanpa reload.</p>
+            </a>
+
+            <a href="master_detail.php">
+                <b>Master-Detail Event</b>
+                <p>Kelola Event &amp; Tiket terkait secara terpadu.</p>
+            </a>
+
         </div>
 
+    </div>
+
+    <!-- Export & Statistik Chart.js -->
+    <div class="menu">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+            <h2 style="margin:0;">Statistik &amp; Export Laporan</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <a href="../export/export.php?type=transaksi&amp;format=csv" class="home" style="margin:0;padding:10px 14px;font-size:12px;">Export Transaksi CSV</a>
+                <a href="../export/export.php?type=transaksi&amp;format=pdf" target="_blank" class="home" style="margin:0;padding:10px 14px;font-size:12px;">Export Transaksi PDF</a>
+                <a href="../export/export.php?type=event&amp;format=csv" class="home" style="margin:0;padding:10px 14px;font-size:12px;">Export Event CSV</a>
+                <a href="../export/export.php?type=event&amp;format=pdf" target="_blank" class="home" style="margin:0;padding:10px 14px;font-size:12px;">Export Event PDF</a>
+            </div>
+        </div>
+        <div class="cards">
+            <div class="card">
+                <p>Pendapatan &amp; Transaksi per Event</p>
+                <canvas id="admChartRev" height="190"></canvas>
+            </div>
+            <div class="card">
+                <p>Tiket Terjual vs Sisa Kuota</p>
+                <canvas id="admChartQuota" height="190"></canvas>
+            </div>
+            <div class="card">
+                <p>Proporsi Metode Pembayaran</p>
+                <canvas id="admChartPay" height="190"></canvas>
+            </div>
+        </div>
     </div>
 
     <!-- Transaksi Terbaru -->
@@ -372,6 +454,65 @@ th {
 
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+(() => {
+    if (typeof Chart === 'undefined') return;
+    const labels = <?= json_encode($chartEventLabels, JSON_UNESCAPED_UNICODE) ?>;
+    const revData = <?= json_encode($chartPendapatan) ?>;
+    const txData = <?= json_encode($chartTransaksi) ?>;
+    const soldData = <?= json_encode($chartTerjual) ?>;
+    const quotaData = <?= json_encode($chartKuota) ?>;
+    const payData = [<?= $payQris ?>, <?= $payEwallet ?>, <?= $payTransfer ?>];
+
+    Chart.defaults.color = '#969DB4';
+    Chart.defaults.borderColor = 'rgba(52, 59, 92, 0.5)';
+
+    new Chart(document.getElementById('admChartRev'), {
+        type: 'bar',
+        data: {
+            labels,
+            datasets: [
+                { label: 'Pendapatan (Rp)', data: revData, backgroundColor: '#A78BFA', borderRadius: 6, yAxisID: 'y' },
+                { label: 'Transaksi', data: txData, type: 'line', borderColor: '#70E6BD', backgroundColor: '#70E6BD', tension: 0.3, yAxisID: 'y1' }
+            ]
+        },
+        options: {
+            responsive: true,
+            scales: {
+                y: { beginAtZero: true, position: 'left' },
+                y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false } }
+            }
+        }
+    });
+
+    new Chart(document.getElementById('admChartQuota'), {
+        type: 'bar',
+        data: {
+            labels,
+            datasets: [
+                { label: 'Terjual', data: soldData, backgroundColor: '#648CFF', borderRadius: 6 },
+                { label: 'Sisa Kuota', data: quotaData, backgroundColor: '#70E6BD', borderRadius: 6 }
+            ]
+        },
+        options: { responsive: true, scales: { y: { beginAtZero: true } } }
+    });
+
+    new Chart(document.getElementById('admChartPay'), {
+        type: 'doughnut',
+        data: {
+            labels: ['QRIS', 'E-Wallet', 'Transfer Bank'],
+            datasets: [{
+                data: payData,
+                backgroundColor: ['#A78BFA', '#648CFF', '#70E6BD'],
+                borderColor: '#111729',
+                borderWidth: 2
+            }]
+        },
+        options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+    });
+})();
+</script>
 <script src="../assets/js/page-transition.js" defer></script>
 <script src="../assets/js/lily-bg.js" defer></script>
 </body>

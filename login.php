@@ -2,6 +2,16 @@
 <?php
 session_start();
 include 'koneksi.php';
+require_once 'includes/security.php';
+require_once 'includes/audit.php';
+
+auto_login_remember($conn);
+
+if (isset($_SESSION['id_pengguna'])) {
+    $r = $_SESSION['role'] ?? 'user';
+    header('Location: ' . ($r === 'admin' ? 'admin/index.php' : ($r === 'ticket_manager' ? 'ticket_manager/index.php' : 'index.php')));
+    exit;
+}
 
 $pesan_error = '';
 
@@ -12,6 +22,7 @@ if (isset($_GET['daftar']) && $_GET['daftar'] === 'berhasil') {
 }
 
 if (isset($_POST['login'])) {
+    require_csrf_form();
     $email = trim($_POST['email']);
     $password = $_POST['password'];
 
@@ -38,6 +49,12 @@ if (isset($_POST['login'])) {
         $_SESSION['email'] = $user['email'];
         $_SESSION['role'] = $user['role'];
 
+        if (!empty($_POST['remember'])) {
+            set_remember_cookie($conn, (int)$user['id_pengguna']);
+        }
+
+        catat_log_akses($conn, (int)$user['id_pengguna'], 'LOGIN_BERHASIL', 'Role: ' . $user['role']);
+
         mysqli_stmt_close($stmt);
 
         if ($user['role'] === 'admin') {
@@ -51,6 +68,7 @@ if (isset($_POST['login'])) {
         exit;
 
     } else {
+        catat_log_akses($conn, $user ? (int)$user['id_pengguna'] : null, 'LOGIN_GAGAL', 'Email: ' . $email);
         $pesan_error = "Email atau password salah.";
     }
 
@@ -253,6 +271,7 @@ a {
     <?php endif; ?>
 
     <form method="POST">
+        <?= csrf_field() ?>
 
         <label>Email</label>
         <input
@@ -269,6 +288,11 @@ a {
             placeholder="Masukkan password"
             required
         >
+
+        <label style="display:flex;align-items:center;gap:8px;margin-top:14px;cursor:pointer;font-size:13px;color:#969db4;">
+            <input type="checkbox" name="remember" value="1" style="width:auto;margin:0;">
+            Ingat saya (30 hari)
+        </label>
 
         <button type="submit" name="login">
             Login Sekarang

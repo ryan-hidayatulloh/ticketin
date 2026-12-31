@@ -201,6 +201,7 @@ td {
                             <?php if (is_admin()): ?>
                             <form action="hapus.php" method="POST"
                                   onsubmit="return confirm('Yakin ingin menghapus event ini?')">
+    <?= csrf_field() ?>
                                 <input type="hidden" name="id"
                                        value="<?= (int)$row['id_event'] ?>">
 

@@ -2,6 +2,7 @@
 <?php
 session_start();
 include '../koneksi.php';
+require_once '../includes/security.php';
 
 if (!isset($_SESSION['id_pengguna'])) {
     header("Location: ../login.php");
@@ -170,6 +171,7 @@ button {
 <?php else: ?>
 
 <form action="proses.php" method="POST">
+    <?= csrf_field() ?>
 
     <input type="hidden" name="id_pemesanan"
            value="<?= $data['id_pemesanan'] ?>">

@@ -2,6 +2,7 @@
 <?php
 session_start();
 include '../koneksi.php';
+require_once '../includes/security.php';
 
 // Pengguna wajib login
 if (!isset($_SESSION['id_pengguna'])) {
@@ -24,6 +25,7 @@ $query_tiket = mysqli_query($conn, "
 ");
 
 if (isset($_POST['simpan'])) {
+    require_csrf_form();
 // Admin boleh memilih pengguna, user menggunakan akun sendiri
 if ($_SESSION['role'] === 'admin') {
     $id_pengguna = (int) ($_POST['id_pengguna'] ?? 0);
@@ -40,7 +42,7 @@ if ($_SESSION['role'] === 'admin') {
         try {
             // Periksa tiket dan kunci data selama transaksi
             $stmt = mysqli_prepare($conn, "
-                SELECT harga, kuota
+                SELECT id_event, nama_tiket, harga, kuota
                 FROM tiket
                 WHERE id_tiket = ?
                 FOR UPDATE
@@ -104,7 +106,13 @@ if ($_SESSION['role'] === 'admin') {
 
             mysqli_stmt_close($stmt);
 
+require_once '../includes/audit.php';
+            $oldSnap = format_tiket_snapshot((int)$tiket['id_event'], (string)$tiket['nama_tiket'], $tiket['harga'], (int)$tiket['kuota']);
+            $newSnap = format_tiket_snapshot((int)$tiket['id_event'], (string)$tiket['nama_tiket'], $tiket['harga'], (int)$tiket['kuota'] - $jumlah);
+            catat_log_histori_tiket($conn, 'UPDATE', $id_tiket, $oldSnap, $newSnap);
             mysqli_commit($conn);
+
+            catat_log_akses($conn, (int)$_SESSION['id_pengguna'], 'BUAT_PEMESANAN', 'Kode: ' . $kode_booking);
 
             header("Location: berhasil.php?kode=" . urlencode($kode_booking));
             exit;
@@ -209,6 +217,7 @@ if ($_SESSION['role'] === 'admin') {
     <?php endif; ?>
 
     <form method="POST">
+        <?= csrf_field() ?>
 
 <?php if ($_SESSION['role'] === 'admin'): ?>
 

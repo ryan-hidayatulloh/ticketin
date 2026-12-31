@@ -1,12 +1,15 @@
 
 <?php
 include 'koneksi.php';
+require_once 'includes/security.php';
+require_once 'includes/audit.php';
 
 session_start();
 
 $pesan_error = '';
 
 if (isset($_POST['daftar'])) {
+    require_csrf_form();
     $nama = trim($_POST['nama']);
     $email = trim($_POST['email']);
     $password = $_POST['password'];
@@ -50,6 +53,8 @@ if (isset($_POST['daftar'])) {
             );
 
             if (mysqli_stmt_execute($stmt_insert)) {
+                $newUserId = (int)mysqli_insert_id($conn);
+                catat_log_akses($conn, $newUserId, 'REGISTER', 'Email: ' . $email);
                 mysqli_stmt_close($stmt_insert);
                 mysqli_stmt_close($stmt);
 
@@ -205,6 +210,7 @@ a {
     <?php endif; ?>
 
     <form method="POST">
+        <?= csrf_field() ?>
 
         <label>Nama Lengkap</label>
         <input
