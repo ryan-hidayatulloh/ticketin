@@ -1,0 +1,195 @@
+/* ==========================================================================
+   TICKETIN — Premium Cinematic Page Transition System
+   Fade + Smooth Slide (18px), Subtle Gradient Overlay, Staggered Reveal,
+   Animated Navigation, & Cross-Document View Transitions API
+   ========================================================================== */
+
+:root {
+    --tt-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --tt-duration-in: 420ms;
+    --tt-duration-out: 260ms;
+    --tt-slide-distance: 18px;
+}
+
+/* --------------------------------------------------------------------------
+   1. Native View Transitions API (Modern Chromium / Safari)
+   -------------------------------------------------------------------------- */
+@view-transition {
+    navigation: auto;
+}
+
+::view-transition-old(root) {
+    animation: tt-vt-out 280ms var(--tt-ease) both;
+}
+
+::view-transition-new(root) {
+    animation: tt-vt-in 420ms var(--tt-ease) both;
+}
+
+@keyframes tt-vt-out {
+    from {
+        opacity: 1;
+        transform: translateY(0);
+    }
+    to {
+        opacity: 0;
+        transform: translateY(-14px);
+    }
+}
+
+@keyframes tt-vt-in {
+    from {
+        opacity: 0;
+        transform: translateY(var(--tt-slide-distance));
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* --------------------------------------------------------------------------
+   2. Fallback Fade + Smooth Slide (for browsers without cross-doc VT API)
+   -------------------------------------------------------------------------- */
+html.tt-pre-enter body {
+    opacity: 0;
+    transform: translateY(var(--tt-slide-distance));
+}
+
+html.tt-entering body {
+    animation: tt-page-enter var(--tt-duration-in) var(--tt-ease) both;
+    will-change: opacity, transform;
+}
+
+html.tt-leaving body {
+    animation: tt-page-leave var(--tt-duration-out) var(--tt-ease) forwards;
+    will-change: opacity, transform;
+    pointer-events: none;
+}
+
+@keyframes tt-page-enter {
+    from {
+        opacity: 0;
+        transform: translateY(var(--tt-slide-distance));
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes tt-page-leave {
+    from {
+        opacity: 1;
+        transform: translateY(0);
+    }
+    to {
+        opacity: 0;
+        transform: translateY(-14px);
+    }
+}
+
+/* --------------------------------------------------------------------------
+   3. Subtle Gradient Overlay (Navy + Purple + Blue TICKETIN signature)
+   -------------------------------------------------------------------------- */
+.ticketin-transition-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    pointer-events: none;
+    opacity: 0;
+    background:
+        radial-gradient(circle at 82% 18%, rgba(167, 139, 250, 0.16), transparent 46%),
+        radial-gradient(circle at 18% 82%, rgba(100, 140, 255, 0.16), transparent 48%),
+        linear-gradient(145deg, rgba(8, 11, 22, 0.52), rgba(17, 23, 41, 0.44));
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    transition: opacity 240ms var(--tt-ease);
+    will-change: opacity;
+}
+
+.ticketin-transition-overlay.is-active {
+    opacity: 1;
+}
+
+/* --------------------------------------------------------------------------
+   4. Staggered Content Reveal
+   -------------------------------------------------------------------------- */
+.tt-stagger-item {
+    opacity: 0;
+    transform: translateY(16px);
+    animation: tt-stagger-in 420ms var(--tt-ease) both;
+    animation-delay: var(--tt-delay, 0ms);
+    will-change: opacity, transform;
+}
+
+@keyframes tt-stagger-in {
+    from {
+        opacity: 0;
+        transform: translateY(16px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* --------------------------------------------------------------------------
+   5. Animated Navigation (Navbar smooth indicator & hover)
+   -------------------------------------------------------------------------- */
+.navbar .nav-links a:not(.nav-button) {
+    position: relative;
+    transition: color 240ms var(--tt-ease), transform 240ms var(--tt-ease);
+}
+
+.navbar .nav-links a:not(.nav-button)::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -6px;
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, #a78bfa, #648cff);
+    transform: scaleX(0);
+    transform-origin: center;
+    transition: transform 260ms var(--tt-ease), opacity 260ms var(--tt-ease);
+    opacity: 0;
+}
+
+.navbar .nav-links a:not(.nav-button):hover::after,
+.navbar .nav-links a:not(.nav-button).tt-nav-active::after {
+    transform: scaleX(1);
+    opacity: 1;
+}
+
+.navbar .nav-links a.tt-nav-active:not(.nav-button) {
+    color: #f8f9ff;
+}
+
+/* --------------------------------------------------------------------------
+   6. Accessibility (prefers-reduced-motion) & Print
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-old(root),
+    ::view-transition-new(root),
+    html.tt-pre-enter body,
+    html.tt-entering body,
+    html.tt-leaving body,
+    .tt-stagger-item {
+        animation: none !important;
+        transition: none !important;
+        opacity: 1 !important;
+        transform: none !important;
+    }
+
+    .ticketin-transition-overlay {
+        display: none !important;
+    }
+}
+
+@media print {
+    .ticketin-transition-overlay {
+        display: none !important;
+    }
+}
